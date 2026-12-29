@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Для Винеры — один цветок, тысяча слов</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
+body{font-family:Arial,sans-serif;color:#fff;overscroll-behavior:none}
+#app{position:relative;width:100%;height:100%;height:100dvh;min-height:480px;background:#000;overflow:hidden;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 10px) 15px calc(env(safe-area-inset-bottom) + 12px)}
+#bloom{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation}
+header{position:relative;z-index:2;text-align:center;pointer-events:none;padding-top:5px}
+header small{display:block;color:#ff9acb;font-size:9px;letter-spacing:.3em;text-transform:uppercase;text-shadow:0 0 12px #f16}
+header h1{font:400 clamp(25px,7vw,34px) Georgia,serif;color:#fff0f8;margin:5px 0 0;text-shadow:0 0 15px #f28}
+footer{position:relative;z-index:2;margin-top:auto;width:min(100%,520px);text-align:center;pointer-events:none}
+#message{min-height:90px;display:flex;align-items:center;justify-content:center;padding:0 5px;color:#ffe7f3;font:clamp(15px,4.3vw,21px)/1.4 Georgia,serif;text-shadow:0 0 12px #a36;transition:opacity .2s}
+#message.fade{opacity:0}
+#counter{font:10px Arial,sans-serif;letter-spacing:.2em;color:#c77a9f;margin-top:5px}
+.controls{display:flex;justify-content:center;gap:12px;margin-top:10px;pointer-events:auto}
+button{border:1px solid rgba(255,90,169,.65);border-radius:24px;padding:10px 18px;min-height:38px;background:#17000d;color:#ffe6f3;font:12px Arial,sans-serif}
+button:active{background:#48102e;transform:scale(.97)}
+.hint{margin-top:8px;color:#98617e;font:9px Arial,sans-serif;letter-spacing:.12em}
+@media(min-width:700px){#app{max-width:560px;margin:auto;border-inline:1px solid #16000b}}
+</style>
+</head>
+<body>
+<main id="app">
+ <canvas id="bloom" aria-label="Объёмный цветок, полностью созданный надписями ЛЮБЛЮ ТЕБЯ"></canvas>
+ <header><small>один цветок — тысяча слов</small><h1>Винера</h1></header>
+ <footer>
+  <div id="message">Я хочу, чтобы ты знала — ты самое яркое и самое лучшее, что случалось со мной за всю мою жизнь.</div>
+  <div id="counter">01 / 15</div>
+  <div class="controls"><button id="prev">← Назад</button><button id="next">Дальше →</button></div>
+  <div class="hint">коснись цветка, чтобы сменить послание</div>
+ </footer>
+</main>
+<script>
+(()=>{
+'use strict';
+const tg=window.Telegram?.WebApp;
+if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#000000');tg.setBackgroundColor('#000000')}catch(e){}}
+const canvas=document.getElementById('bloom'),ctx=canvas.getContext('2d',{alpha:false});
+const msg=document.getElementById('message'),counter=document.getElementById('counter');
+const notes=[
+'Я хочу, чтобы ты знала — ты самое яркое и самое лучшее, что случалось со мной за всю мою жизнь.',
+'Никогда и ни к кому я не испытывал столько любви, сколько испытываю к тебе. Столько эмоций и счастья.',
+'Всё, что было до тебя и без тебя',
+'Блеклое и пустое.',
+'Если ты когда-нибудь исчезнешь из моей жизни, я постараюсь жить дальше, но боюсь, что всё это потеряет всякий смысл.',
+'Я боюсь даже мысли о таком будущем.',
+'Я говорю это не для того, чтобы взвалить на тебя ответственность или вину.',
+'Просто я знаю, что в последнее время ты часто ругаешь себя и даже ненавидишь, стыдишься.',
+'И я пишу тебе эти слова, потому что ты просто не знаешь, какая ты на самом деле.',
+'Какая ты красивая в моих глазах.',
+'В любой момент: уставшая, злая, грустная и даже пьяная.',
+'Что бы ты о себе ни думала, каким бы жалким ни представлялся себе, знай:',
+'Ты для меня — всё лучшее на свете.',
+'В тебе вся красота моего мира.',
+'Люблю тебя, коть ❤️'
+];
+const WORD='ЛЮБЛЮ ТЕБЯ';
+let W=0,H=0,D=1,cx=0,cy=0,R=100,raf=0,index=0;
+const palette=['#ff168c','#ff3b9e','#ff68b4','#ff9acb','#fff0f8','#f01883','#d90068'];
+function resize(){
+ const box=canvas.getBoundingClientRect();D=Math.min(devicePixelRatio||1,2);
+ W=box.width;H=box.height;canvas.width=Math.round(W*D);canvas.height=Math.round(H*D);
+ ctx.setTransform(D,0,0,D,0,0);cx=W/2;cy=H*.465;
+ R=Math.min(W*.39,H*.255,190);
+}
+function petalPath(len,w){
+ ctx.beginPath();
+ ctx.moveTo(0,0);
+ ctx.bezierCurveTo(-w*.50,len*.10,-w*1.04,len*.43,-w*.83,len*.72);
+ ctx.bezierCurveTo(-w*.63,len*.94,-w*.22,len,w*.0,len);
+ ctx.bezierCurveTo(w*.22,len,w*.63,len*.94,w*.83,len*.72);
+ ctx.bezierCurveTo(w*1.04,len*.43,w*.50,len,0,0);
+ ctx.closePath();
+}
+function drawPetal(angle,i,t){
+ const len=R*(.91+(i%3)*.018),w=R*.285;
+ ctx.save();
+ ctx.rotate(angle);
+ ctx.translate(0,-R*.055);
+ // Every petal has its own silhouette, dark separation and luminous rim.
+ petalPath(len,w);
+ const grad=ctx.createLinearGradient(-w,0,w,len);
+ grad.addColorStop(0,'rgba(70,0,34,.88)');
+ grad.addColorStop(.48,'rgba(135,0,65,.58)');
+ grad.addColorStop(1,'rgba(28,0,16,.96)');
+ ctx.fillStyle=grad;ctx.fill();
+ ctx.save();petalPath(len,w);ctx.clip();
+ const font=Math.max(6.2,Math.min(9.2,R/23));
+ ctx.font=`800 ${font}px Arial,sans-serif`;
+ ctx.textAlign='center';ctx.textBaseline='middle';
+ const rows=Math.floor(len/(font*1.48));
+ for(let row=0;row<rows;row++){
+  const y=font*.8+row*font*1.48;
+  const q=y/len;
+  const half=w*(.12+Math.sin(Math.PI*q)**.72*.78);
+  const step=font*4.85;
+  const n=Math.max(1,Math.floor((half*2)/step));
+  for(let col=-n;col<=n;col++){
+   const x=col*step+(row%2)*step*.5;
+   if(Math.abs(x)>half)continue;
+   const edge=Math.abs(x)/Math.max(1,half);
+   const shimmer=Math.sin(row*1.7+col*2.2+i*1.4);
+   ctx.save();ctx.translate(x,y);
+   ctx.rotate((x/w)*.16 + Math.sin(q*Math.PI)*.035);
+   ctx.fillStyle=shimmer>.48?'#fff5fb':shimmer>-.2?'#ff9bca':palette[(row+col+i+70)%palette.length];
+   ctx.globalAlpha=.92;
+   ctx.shadowColor='#ff268f';ctx.shadowBlur=2;
+   ctx.fillText(WORD,0,0);
+   ctx.restore();
+  }
+ }
+ // Fine highlight along the petal's central ridge.
+ ctx.beginPath();ctx.moveTo(0,font*1.4);ctx.quadraticCurveTo(w*.08,len*.48,0,len*.88);
+ ctx.strokeStyle='rgba(255,215,238,.18)';ctx.lineWidth=1;ctx.stroke();
+ ctx.restore();
+ petalPath(len,w);ctx.strokeStyle='rgba(255,91,171,.72)';ctx.lineWidth=1.5;ctx.shadowColor='#ff168c';ctx.shadowBlur=8;ctx.stroke();
+ // dark seam makes adjacent petals visibly distinct
+ petalPath(len,w);ctx.strokeStyle='rgba(0,0,0,.92)';ctx.lineWidth=3.5;ctx.shadowBlur=0;ctx.stroke();
+ ctx.restore();
+}
+function render(t){
+ ctx.setTransform(D,0,0,D,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+ // Slow continuous rotation of the complete flower, about one revolution per ~80 seconds.
+ ctx.save();ctx.translate(cx,cy);ctx.rotate(t*.000078);
+ // Eight broad outer petals, each independently outlined and filled with curved text.
+ for(let i=0;i<9;i++){
+  const a=-Math.PI/2+i*Math.PI*2/9;
+  drawPetal(a,i,t);
+ }
+ // Small dark heart hides the petal roots and gives the flower a clear center.
+ const r=R*.145;
+ const core=ctx.createRadialGradient(-r*.28,-r*.32,1,0,0,r*1.25);
+ core.addColorStop(0,'#000');core.addColorStop(.7,'#090006');core.addColorStop(1,'#300019');
+ ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fillStyle=core;ctx.fill();
+ ctx.strokeStyle='rgba(255,71,157,.55)';ctx.lineWidth=1.2;ctx.stroke();
+ ctx.restore();
+ raf=requestAnimationFrame(render);
+}
+function setMessage(n){
+ index=(n+notes.length)%notes.length;msg.classList.add('fade');
+ setTimeout(()=>{msg.textContent=notes[index];counter.textContent=String(index+1).padStart(2,'0')+' / '+notes.length;msg.classList.remove('fade')},180);
+ if(tg?.HapticFeedback)try{tg.HapticFeedback.selectionChanged()}catch(e){}
+}
+document.getElementById('next').addEventListener('click',()=>setMessage(index+1));
+document.getElementById('prev').addEventListener('click',()=>setMessage(index-1));
+canvas.addEventListener('pointerup',()=>setMessage(index+1));
+window.addEventListener('resize',resize,{passive:true});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelAnimationFrame(raf);else{cancelAnimationFrame(raf);raf=requestAnimationFrame(render)}});
+resize();counter.textContent='01 / '+notes.length;raf=requestAnimationFrame(render);
+})();
+</script>
+</body></html>
